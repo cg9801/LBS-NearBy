@@ -1,4 +1,4 @@
-server:
+﻿server:
   port: 8080
   tomcat:
     uri-encoding: UTF-8
@@ -15,8 +15,8 @@ spring:
   datasource:
 
     url: jdbc:mysql://127.0.0.1:3307/lbs_demo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
-    username: ${LBS_DB_USER:CHANGE_ME}
-    password: ${LBS_DB_PASSWORD:CHANGE_ME}
+    username: ${LBS_DB_USER:root}
+    password: ${LBS_DB_PASSWORD:lbsdemo}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20

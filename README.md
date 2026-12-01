@@ -86,11 +86,7 @@
 ## 快速开始
 
 ```bash
-# 0) 填本地私密配置（模板 → 实际文件，两个密码要一致）
-cp application-local.yml.example src/main/resources/application-local.yml
-cp .env.example .env
-
-# 1) 起数据库（宿主 3307 → 容器 3306）
+# 1) 起数据库（宿主 3307 → 容器 3306，默认密码 lbsdemo，开箱即用）
 docker compose up -d
 
 # 2) 起服务（首次自动建表 + 灌种子数据）
@@ -105,7 +101,7 @@ mvn -s settings-maven.xml spring-boot:run
 
 > 地图需要高德 Key：把 `src/main/resources/static/js/amap-config.js` 里的两个占位符换成自己的 **Web端(JS API)** Key 和安全密钥；不填页面自动降级成列表模式，不会白屏。
 >
-> 数据库账号密码也可以直接用环境变量 `LBS_DB_USER` / `LBS_DB_PASSWORD` 覆盖。
+> 数据库默认 `root` / `lbsdemo` 只用于本地 demo。想改密码就复制 `application-local.yml.example` 和 `.env.example`，两处填成同一个值；也可以直接用环境变量 `LBS_DB_USER` / `LBS_DB_PASSWORD` 覆盖。
 
 ## 验收
 
