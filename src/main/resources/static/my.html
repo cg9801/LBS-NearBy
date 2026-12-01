@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>我的券 · LBS</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/my.css">
+</head>
+<body>
+
+<div id="app" v-cloak></div>
+
+<script type="text/x-template" id="tpl">
+  <div class="page">
+
+    <header class="my-head">
+      <a class="back-link" href="/">‹ 附近</a>
+      <h1>我的券</h1>
+      <a class="admin-link" href="/admin.html">后台</a>
+    </header>
+
+    <p class="anchor-note" v-if="position">按「{{ position.label }}」计算可用门店距离</p>
+
+    <div class="stat-row">
+      <div class="stat"><b>{{ summary.total }}</b><span>共领</span></div>
+      <div class="stat ok"><b>{{ summary.usable }}</b><span>可用</span></div>
+      <div class="stat off"><b>{{ summary.expired }}</b><span>已过期</span></div>
+    </div>
+
+    <div class="tabs">
+      <button v-for="t in tabs" :key="t.key" class="chip"
+              :class="{ active: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
+    </div>
+
+    <template v-if="loading">
+      <div class="skeleton" v-for="n in 2" :key="'sk' + n">
+        <div class="sk-line mid"></div>
+        <div class="sk-line short"></div>
+        <div class="sk-line"></div>
+      </div>
+    </template>
+
+    <template v-else-if="visible.length">
+      <article class="coupon-card" v-for="(c, i) in visible" :key="c.id"
+               :class="{ dead: !c.usable }" :style="{ '--i': i }">
+        <div class="cc-value">
+          <span class="cc-num">{{ valueText(c) }}</span>
+          <span class="cc-cond">{{ condText(c) }}</span>
+        </div>
+        <div class="cc-main">
+          <div class="cc-title">{{ c.title }}</div>
+          <div class="cc-meta">
+            <span>{{ c.validFrom }} ~ {{ c.validTo }}</span>
+            <span class="dot">·</span>
+            <span>{{ c.storeCount }} 店通用</span>
+          </div>
+          <div class="cc-meta">
+            <span v-if="c.nearestStoreName">最近可用：{{ c.nearestStoreName }}（{{ distText(c.nearestDistanceMeters) }}）</span>
+            <span v-else>可用门店 {{ c.storeCount }} 家</span>
+          </div>
+          <div class="cc-meta">
+            <span>领取于 {{ fmt(c.claimedAt) }}</span>
+            <span class="dot">·</span>
+            <span>还剩 <b class="stock-num">{{ c.remainingStock }}</b> 张</span>
+          </div>
+        </div>
+        <div class="cc-side">
+          <span class="badge" :class="badgeClass(c)">{{ badgeText(c) }}</span>
+        </div>
+      </article>
+    </template>
+
+    <div class="empty" v-else>
+      <h3>{{ summary.total ? '这个分类下暂时没有券' : '还没有领过券' }}</h3>
+      <p>{{ summary.total ? '切到「全部」看看' : '回附近页面，挑一张顺手的' }}</p>
+      <a class="btn" href="/">去附近看看</a>
+    </div>
+  </div>
+</script>
+
+<script src="/js/vue.global.prod.js"></script>
+<script src="/js/my.js"></script>
+</body>
+</html>

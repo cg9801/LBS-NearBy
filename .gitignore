@@ -1,0 +1,12 @@
+target/
+*.log
+logs/
+.idea/
+*.iml
+.DS_Store
+api.http
+
+# 本地私密配置：数据库账号密码、容器密码
+application-local.yml
+.env
+*.err

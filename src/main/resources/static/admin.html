@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>优惠券管理后台 · LBS</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body class="admin-body">
+
+<div id="app" v-cloak></div>
+
+<script type="text/x-template" id="tpl">
+  <div class="admin">
+
+    <header class="admin-top">
+      <h1>优惠券管理后台</h1>
+      <nav class="tabs">
+        <button :class="{ on: tab === 'coupons' }" @click="tab = 'coupons'">优惠券</button>
+        <button :class="{ on: tab === 'stores' }" @click="tab = 'stores'">门店</button>
+        <a class="back" href="/">← 回 C 端</a>
+      </nav>
+    </header>
+
+    <!-- ==================== 券 ==================== -->
+    <section v-if="tab === 'coupons'" class="panel">
+      <div class="toolbar">
+        <input class="input" v-model="keyword" placeholder="搜索券标题" @keyup.enter="loadCoupons">
+        <select class="input" v-model="statusFilter" @change="loadCoupons">
+          <option value="">全部状态</option>
+          <option value="ONLINE">已上架</option>
+          <option value="OFFLINE">已下架</option>
+          <option value="DRAFT">草稿</option>
+        </select>
+        <button class="btn" @click="loadCoupons">查询</button>
+        <button class="btn primary" @click="openCoupon(null)">+ 新建券</button>
+      </div>
+
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>ID</th><th>标题</th><th>类型 / 面额</th>
+            <th>已领 / 总数</th><th>状态</th><th>门店</th><th>商品</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="c in coupons" :key="c.id">
+            <td class="mono">{{ c.id }}</td>
+            <td>{{ c.title }}</td>
+            <td>
+              <span class="badge type">{{ c.type === 'CASH' ? '满减' : '折扣' }}</span>
+              {{ faceValue(c) }}
+            </td>
+            <td class="mono">{{ c.totalStock - c.remainingStock }} / {{ c.totalStock }}</td>
+            <td><span class="badge" :class="c.status">{{ statusText(c.status) }}</span></td>
+            <td class="mono">{{ c.storeCount }}</td>
+            <td class="mono">{{ c.productCount }}</td>
+            <td class="ops">
+              <button class="btn sm" @click="openCoupon(c.id)">编辑</button>
+              <button class="btn sm" :class="c.status === 'ONLINE' ? 'warn' : 'ok'" @click="toggleStatus(c)">
+                {{ c.status === 'ONLINE' ? '下架' : '上架' }}
+              </button>
+            </td>
+          </tr>
+          <tr v-if="!coupons.length">
+            <td colspan="8" class="empty-cell">没有符合条件的券</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ==================== 门店 ==================== -->
+    <section v-if="tab === 'stores'" class="panel">
+      <div class="toolbar">
+        <button class="btn primary" @click="openStore(null)">+ 新增门店</button>
+        <span class="hint">共 {{ stores.length }} 家门店</span>
+      </div>
+
+      <table class="grid">
+        <thead>
+          <tr><th>ID</th><th>门店</th><th>城市</th><th>地址</th><th>经纬度</th><th>状态</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="s in stores" :key="s.id">
+            <td class="mono">{{ s.id }}</td>
+            <td>{{ s.name }}</td>
+            <td>{{ s.city }}</td>
+            <td class="addr">{{ s.address }}</td>
+            <td class="mono">{{ s.lat }}, {{ s.lng }}</td>
+            <td><span class="badge" :class="s.status === 1 ? 'ONLINE' : 'OFFLINE'">
+              {{ s.status === 1 ? '营业中' : '停业' }}</span></td>
+            <td class="ops"><button class="btn sm" @click="openStore(s.id)">编辑</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ==================== 券弹窗 ==================== -->
+    <div class="mask" v-if="couponDialog.show" @click.self="couponDialog.show = false">
+      <div class="modal">
+        <h2>{{ couponDialog.id ? '编辑券 #' + couponDialog.id : '新建券' }}</h2>
+
+        <div class="form">
+          <label class="full">标题
+            <input class="input" v-model="couponDialog.form.title" placeholder="如：广州塔商圈满100减30">
+          </label>
+
+          <label>类型
+            <select class="input" v-model="couponDialog.form.type">
+              <option value="CASH">满减</option>
+              <option value="DISCOUNT">折扣</option>
+            </select>
+          </label>
+
+          <label v-if="couponDialog.form.type === 'CASH'">门槛金额
+            <input class="input" type="number" step="0.01" v-model="couponDialog.form.thresholdAmount">
+          </label>
+          <label v-if="couponDialog.form.type === 'CASH'">优惠金额
+            <input class="input" type="number" step="0.01" v-model="couponDialog.form.discountAmount">
+          </label>
+          <label v-if="couponDialog.form.type === 'DISCOUNT'">折扣率（0.9 = 9折）
+            <input class="input" type="number" step="0.01" min="0.01" max="0.99" v-model="couponDialog.form.discountRate">
+          </label>
+
+          <label>总库存
+            <input class="input" type="number" min="0" v-model="couponDialog.form.totalStock">
+          </label>
+          <label>剩余库存（补库存改这里）
+            <input class="input" type="number" min="0" v-model="couponDialog.form.remainingStock">
+          </label>
+
+          <label>领取开始
+            <input class="input" type="datetime-local" v-model="couponDialog.form.claimStartAt">
+          </label>
+          <label>领取结束
+            <input class="input" type="datetime-local" v-model="couponDialog.form.claimEndAt">
+          </label>
+
+          <label>有效期开始
+            <input class="input" type="date" v-model="couponDialog.form.validFrom">
+          </label>
+          <label>有效期结束
+            <input class="input" type="date" v-model="couponDialog.form.validTo">
+          </label>
+
+          <label>状态
+            <select class="input" v-model="couponDialog.form.status">
+              <option value="DRAFT">草稿</option>
+              <option value="ONLINE">上架</option>
+              <option value="OFFLINE">下架</option>
+            </select>
+          </label>
+          <label class="full">描述
+            <input class="input" v-model="couponDialog.form.description">
+          </label>
+        </div>
+
+        <fieldset class="picker">
+          <legend>
+            可用门店（{{ couponDialog.form.storeIds.length }} 已选）
+            <select class="input mini" v-model="couponDialog.cityFilter">
+              <option value="">全部城市</option>
+              <option v-for="city in cities" :key="city" :value="city">{{ city }}</option>
+            </select>
+          </legend>
+          <div class="pick-grid">
+            <label class="pick" v-for="s in dialogStores" :key="'ds' + s.id">
+              <input type="checkbox" :checked="has(couponDialog.form.storeIds, s.id)" @change="toggleStore(s.id)">
+              <span class="pick-name">{{ s.name }}</span>
+              <span class="pick-sub">{{ s.city }} · {{ Number(s.lat).toFixed(4) }},{{ Number(s.lng).toFixed(4) }}</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="picker">
+          <legend>可用商品（{{ couponDialog.form.productIds.length }} 已选）</legend>
+          <div class="pick-grid">
+            <label class="pick" v-for="p in products" :key="'dp' + p.id">
+              <input type="checkbox" :checked="has(couponDialog.form.productIds, p.id)" @change="toggleProduct(p.id)">
+              <span class="pick-name">{{ p.name }}</span>
+              <span class="pick-sub">¥{{ p.price }} · {{ p.category }}</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="modal-foot">
+          <button class="btn" @click="couponDialog.show = false">取消</button>
+          <button class="btn primary" :disabled="saving" @click="saveCoupon">{{ saving ? '保存中…' : '保存' }}</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 门店弹窗 ==================== -->
+    <div class="mask" v-if="storeDialog.show" @click.self="storeDialog.show = false">
+      <div class="modal small">
+        <h2>{{ storeDialog.id ? '编辑门店 #' + storeDialog.id : '新增门店' }}</h2>
+        <div class="form">
+          <label class="full">门店名 <input class="input" v-model="storeDialog.form.name"></label>
+          <label class="full">地址 <input class="input" v-model="storeDialog.form.address"></label>
+          <label>城市 <input class="input" v-model="storeDialog.form.city"></label>
+          <label>分类
+            <select class="input" v-model="storeDialog.form.category">
+              <option>快餐</option><option>咖啡</option><option>火锅</option>
+              <option>甜品</option><option>茶饮</option><option>其他</option>
+            </select>
+          </label>
+          <label>评分 <input class="input" type="number" step="0.1" min="0" max="5" v-model="storeDialog.form.rating"></label>
+          <label>状态
+            <select class="input" v-model="storeDialog.form.status">
+              <option :value="1">营业中</option>
+              <option :value="0">停业</option>
+            </select>
+          </label>
+          <label>纬度 <input class="input" type="number" step="0.0000001" v-model="storeDialog.form.lat"></label>
+          <label>经度 <input class="input" type="number" step="0.0000001" v-model="storeDialog.form.lng"></label>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" @click="useMyLocation">用我的当前位置</button>
+          <button class="btn" @click="storeDialog.show = false">取消</button>
+          <button class="btn primary" @click="saveStore">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" v-if="toast" :class="toast.type">{{ toast.msg }}</div>
+  </div>
+</script>
+
+<script src="/js/vue.global.prod.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,177 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>附近优惠券 · LBS</title>
+  <link rel="stylesheet" href="/css/common.css">
+</head>
+<body class="no-scroll">
+
+<div id="app" v-cloak></div>
+
+<script type="text/x-template" id="tpl">
+  <div class="page app-shell">
+
+    <!-- 顶部定位条 -->
+    <header class="topbar">
+      <div class="loc-row">
+        <span class="loc-dot"
+              :class="{ real: position && position.real, busy: locating }"></span>
+        <span class="loc-name">{{ position ? position.label : '定位中…' }}</span>
+        <span class="loc-tag"
+              :class="{ real: position && position.real }">{{ position && position.real ? '真实定位' : '模拟' }}</span>
+        <div class="loc-actions">
+          <button class="chip" @click="toggleLocation" :disabled="locating">
+            {{ locating ? '定位中…' : '切换位置' }}
+          </button>
+          <a class="chip nav-chip" href="/my.html">我的券</a>
+          <a class="chip nav-chip" href="/admin.html">后台</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- 地图：容器常驻，未加载成功时隐藏 -->
+    <div class="map-wrap">
+      <div id="map" class="map-box" :style="{ display: mapOk === false ? 'none' : 'block' }"></div>
+    </div>
+    <div class="map-fallback" v-if="mapOk === false">
+      <span>⚠️</span>
+      <span>{{ mapError }} 已切换列表模式</span>
+    </div>
+
+    <!-- 筛选 -->
+    <div class="filters">
+      <div class="filter-row">
+        <button class="chip"
+                v-for="r in radiusOptions" :key="r.value"
+                :class="{ active: filters.radius === r.value }"
+                @click="setRadius(r.value)">{{ r.label }}</button>
+        <span class="spacer"></span>
+        <select class="sort-select" v-model="filters.sort">
+          <option value="distance">距离</option>
+          <option value="couponCount">券数多</option>
+        </select>
+      </div>
+      <div class="filter-row">
+        <button class="chip"
+                v-for="c in categories" :key="c"
+                :class="{ active: filters.category === c }"
+                @click="filters.category = c">{{ c === 'ALL' ? '全部' : c }}</button>
+      </div>
+    </div>
+
+    <!-- 位置切换面板：真实定位 + 三个预设点 -->
+    <div class="loc-mask" v-if="locationOpen" @click="locationOpen = false"></div>
+    <div class="loc-panel" v-if="locationOpen">
+      <div class="loc-panel-title">切换位置</div>
+      <button class="loc-item" @click="pickCurrent">
+        <span class="loc-item-ico">◎</span> 我的当前位置
+      </button>
+      <button class="loc-item" v-for="p in presets" :key="p.key" @click="pickPreset(p)">
+        <span class="loc-item-ico">📍</span> {{ p.label }}
+      </button>
+      <div class="loc-hint">双击地图任意位置，也能切到那里</div>
+    </div>
+
+    <!-- 列表滑动窗口：只有这一块滚，地图和筛选始终在视口上方 -->
+    <div class="list-scroll" ref="listScroll">
+
+    <!-- 骨架 -->
+    <template v-if="loading">
+      <div class="skeleton" v-for="n in 3" :key="'sk' + n">
+        <div class="sk-line mid"></div>
+        <div class="sk-line short"></div>
+        <div class="sk-line"></div>
+      </div>
+    </template>
+
+    <!-- 商家列表：一页 8 家，点「查看更多」再加载下一批 -->
+    <template v-else-if="phase === 'READY' && visibleStores.length">
+      <article class="store-card"
+               v-for="(s, i) in pagedStores"
+               :key="pointKey + '-' + s.store.id"
+               :ref="el => setCardRef(s.store.id, el)"
+               :data-store-id="s.store.id"
+               :class="{ hl: highlightId === s.store.id }"
+               :style="{ '--i': i }">
+
+        <div class="store-head">
+          <span class="store-name">{{ s.store.name }}</span>
+          <span class="store-rating">★ {{ s.store.rating }}</span>
+          <span class="store-tag">{{ s.store.category }}</span>
+        </div>
+
+        <div class="store-sub">
+          <span v-if="s.walkMinutes > 0">步行 <b>{{ s.walkMinutes }}</b> 分钟</span>
+          <span v-else>就在附近</span>
+          <span v-if="s.distanceMeters > 100">{{ distText(s) }}</span>
+        </div>
+
+        <div class="coupon-row">
+          <template v-for="cp in s.coupons" :key="cp.id">
+            <span class="coupon-tag">
+              <span class="val">{{ couponValue(cp) }}</span>{{ couponCond(cp) }}
+            </span>
+            <span class="uni-tag" v-if="cp.storeCount > 1">{{ cp.storeCount }} 店通用</span>
+            <button class="claim-btn"
+                    :class="{ done: cp.claimed, loading: claiming[cp.id] }"
+                    :disabled="cp.claimed || claiming[cp.id]"
+                    @click="claim(s, cp)">
+              <span v-if="claiming[cp.id]" class="spinner"></span>
+              <span v-else-if="cp.claimed">✓ 已领取</span>
+              <span v-else>领取</span>
+            </button>
+          </template>
+        </div>
+
+        <div class="claim-note" v-if="otherStoreClaim(s)">{{ otherStoreClaim(s) }}</div>
+
+        <div class="product-row" v-if="s.products.length">
+          <span v-for="p in s.products" :key="p.id">
+            <span class="p-name">{{ p.name }}</span> <span class="p-price">¥{{ p.price }}</span>
+          </span>
+        </div>
+      </article>
+
+      <div class="more-wrap" v-if="pagedStores.length < visibleStores.length">
+        <button class="more-btn" @click="loadMore">
+          查看更多<span class="more-rest">还有 {{ visibleStores.length - pagedStores.length }} 家</span>
+        </button>
+      </div>
+      <div class="more-wrap" v-else>
+        <span class="more-end">已经到底啦 · 共 {{ visibleStores.length }} 家</span>
+      </div>
+    </template>
+
+    <!-- 空状态 -->
+    <template v-else>
+      <div class="empty">
+        <svg width="96" height="64" viewBox="0 0 96 64" fill="none" aria-hidden="true">
+          <path d="M8 32c10-12 22-18 36-18s26 6 36 18c-10 12-22 18-36 18S18 44 8 32Z"
+                stroke="#c9d2e0" stroke-width="2"/>
+          <path d="M80 32l12-10v20L80 32Z" stroke="#c9d2e0" stroke-width="2"/>
+          <circle cx="28" cy="28" r="2.5" fill="#c9d2e0"/>
+        </svg>
+        <h3>这个范围里没有可领的券</h3>
+        <p>换个大一点的范围，或者切个位置试试</p>
+        <div class="preset-row">
+          <button class="chip" v-for="p in presets" :key="p.key" @click="usePreset(p)">{{ p.label }}</button>
+        </div>
+      </div>
+    </template>
+
+    <div class="toast" v-if="toast" :class="toast.type">{{ toast.msg }}</div>
+
+      <div class="footer-note">LBS 附近券 Demo</div>
+    </div>
+  </div>
+</script>
+
+<script src="/js/amap-config.js"></script>
+<script src="/js/coord.js?v=5"></script>
+<script src="/js/amap-loader.js?v=5"></script>
+<script src="/js/vue.global.prod.js"></script>
+<script src="/js/app.js?v=5"></script>
+</body>
+</html>

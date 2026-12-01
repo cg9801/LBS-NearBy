@@ -1,0 +1,61 @@
+server:
+  port: 8080
+  tomcat:
+    uri-encoding: UTF-8
+
+spring:
+  application:
+    name: lbs-nearby
+
+  # 本地私密配置（数据库账号密码等）。文件不存在自动跳过，
+  # 模板见项目根目录 application-local.yml.example，复制到本目录后填写即可。
+  config:
+    import: optional:classpath:application-local.yml
+
+  datasource:
+
+    url: jdbc:mysql://127.0.0.1:3307/lbs_demo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: ${LBS_DB_USER:CHANGE_ME}
+    password: ${LBS_DB_PASSWORD:CHANGE_ME}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+
+  jpa:
+    hibernate:
+      ddl-auto: none        
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Shanghai
+          batch_size: 50
+        order_inserts: true
+
+  sql:
+    init:
+      mode: always            # 每次启动执行 schema.sql + data.sql（schema.sql 首行已 DROP，幂等）
+      schema-locations: classpath:schema.sql
+      data-locations: classpath:data.sql,classpath:seed_generated.sql   # 手工验收用例 + 爬取扩充分开
+      encoding: UTF-8
+      continue-on-error: false
+
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    root: INFO
+    com.lbs: DEBUG

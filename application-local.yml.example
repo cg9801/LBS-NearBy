@@ -1,0 +1,10 @@
+# ============================================================
+#  本地私密配置模板
+#  复制到 src/main/resources/application-local.yml 后填写真实值。
+#  application.yml 里通过 spring.config.import 自动加载它，文件不存在就跳过。
+#  该文件已在 .gitignore 里，不会被提交。
+# ============================================================
+spring:
+  datasource:
+    username: root
+    password: CHANGE_ME
